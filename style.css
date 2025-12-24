@@ -1,0 +1,35 @@
+table {
+    padding: 0;
+    margin: 0;
+    border-collapse: collapse;
+    border: none;
+    cursor: pointer;
+    user-select: none;
+}
+
+td {
+    padding: 0;
+    border: solid black 2px;
+    font-size: 2em;
+    width: 2em;
+    height: 2em;
+    text-align: center;
+}
+
+td:hover {
+    background-color: yellow;
+}
+
+/* Per togliere i bordi esterni della table */
+tr:first-child td {
+    border-top: none;
+}
+tr:last-child td {
+    border-bottom: none;
+}
+td:first-child {
+    border-left: none;
+}
+td:last-child {
+    border-right: none;
+}

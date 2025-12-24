@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <script src="/node_modules/socket.io/client-dist/socket.io.min.js"></script>
+        <script src="/common.js"></script>
+        <script src="/client.js"></script>
+        <link rel="stylesheet" href="style.css" />
+    </head>
+    <body>
+        <dialog id="roomFullDialog">
+            <h2>La stanza è piena!</h2>
+            <button id="retryConnectionButton" value="retry">Prova a rientrare</button>
+            <button id="goBackButton" value="go-back">Torna indietro</button>
+        </dialog>
+        <p>Connessione: <span id="connectionStatusViewer"></span></p>
+        <h1>AAAiutoo!!</h1>
+        <p>Stato: <span id="gameStatus"></span></p>
+        <h2>Utenti</h2>
+        <ul id="usersList"></ul>
+        <input type="checkbox" id="readyCheckbox" disabled />
+        <label for="readyCheckbox">Pronto!</label>
+        <table>
+            <tbody id="tictactoeBoard" hidden>
+                <tr><td></td><td></td><td></td></tr>
+                <tr><td></td><td></td><td></td></tr>
+                <tr><td></td><td></td><td></td></tr>
+            </tbody>
+        </table>
+        <h2 id="tictactoeInterface"></h2>
+    </body>
+</html>

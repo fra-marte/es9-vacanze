@@ -1,0 +1,14 @@
+{
+  "name": "es9-vacanze",
+  "version": "0.0.0",
+  "main": "server.js",
+  "scripts": {
+    "server": "node server.js"
+  },
+  "author": "Martemucci Francesco",
+  "license": "MIT",
+  "description": "",
+  "dependencies": {
+    "socket.io": "^4.8.1"
+  }
+}
