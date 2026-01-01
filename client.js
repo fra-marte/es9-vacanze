@@ -124,7 +124,7 @@ window.onload = () => {
     };
 
     updateConnectionStatus(CONNECTION_TRYING_TO_CONNECT);
-    const socket = io();
+    const socket = io(window.location.host + window.location.search);
 
     socket.on("connect", () => {
         updateConnectionStatus(CONNECTION_OK);
@@ -137,6 +137,13 @@ window.onload = () => {
                 socket.emit("change-ready", ready);
             };
         }
+    });
+
+    socket.on("error-room-name-not-provided", () => {
+        console.error("TODO: error-room-name-not-provided");
+    });
+    socket.on("error-room-doesnt-exist", () => {
+        console.error("TODO: error-room-doesnt-exist");
     });
 
     roomFullDialog.onclose = () => {
@@ -173,7 +180,7 @@ window.onload = () => {
     socket.on("error-game-already-started-cant-change-readiness", () => {
         readyCheckbox.checked = true;
         ready = true;
-        console.log("TODO: error-game-already-started-cant-change-readiness");
+        console.error("TODO: error-game-already-started-cant-change-readiness");
     });
 
     socket.on("updated-room-users", (newRoomUsers) => {
@@ -236,10 +243,10 @@ window.onload = () => {
         updateTictactoeInterface();
     });
 
-    socket.on("error-game-has-not-started-yet", () => { console.log("TODO: error-game-has-not-started-yet"); });
-    socket.on("error-tictactoe-not-your-turn" , () => { console.log("TODO: error-tictactoe-not-your-turn" ); });
-    socket.on("error-tictactoe-invalid-data"  , () => { console.log("TODO: error-tictactoe-invalid-data"  ); });
-    socket.on("error-tictactoe-cell-occupied" , () => { console.log("TODO: error-tictactoe-cell-occupied" ); });
+    socket.on("error-game-has-not-started-yet", () => { console.error("TODO: error-game-has-not-started-yet"); });
+    socket.on("error-tictactoe-not-your-turn" , () => { console.error("TODO: error-tictactoe-not-your-turn" ); });
+    socket.on("error-tictactoe-invalid-data"  , () => { console.error("TODO: error-tictactoe-invalid-data"  ); });
+    socket.on("error-tictactoe-cell-occupied" , () => { console.error("TODO: error-tictactoe-cell-occupied" ); });
 
     socket.on("game-end-someone-disconnected", () => {
         gameStatus.textContent = "Qualcuno si è disconnesso, gioco interrotto!";

@@ -6,10 +6,6 @@ const { Server } = require("socket.io");
 
 require("./common.js")();
 
-function randomBool() {
-    return !!Math.floor(Math.random() * 2);
-}
-
 const hostname = "127.0.0.1";
 const port = 8080;
 
@@ -118,176 +114,225 @@ const server = http.createServer(async (request, response) => {
     }
 });
 
-const roomMaxSize = 2;
-const roomUsers = [];
-let gameIsOngoing = false;
-let tictactoeCurrentPlayer = undefined;
-let tictactoeOtherPlayer   = undefined;
-let tictactoeSymbols       = {};
-const boardWidth = 3;
-const board = [
-    SYMBOL_NONE, SYMBOL_NONE, SYMBOL_NONE,
-    SYMBOL_NONE, SYMBOL_NONE, SYMBOL_NONE,
-    SYMBOL_NONE, SYMBOL_NONE, SYMBOL_NONE,
+
+const tictactoeBoardWidth = 3;
+
+class Room {
+    constructor(name) {
+        this.name = name;
+        this.users = [];
+        this.maxSize = 2;
+        this.gameIsOngoing = false;
+
+        this.tictactoeCurrentPlayer  = "";
+        this.tictactoeOtherPlayer    = "";
+        this.tictactoePlayerToSymbol = {};
+        this.tictactoeBoard = [
+            SYMBOL_NONE, SYMBOL_NONE, SYMBOL_NONE,
+            SYMBOL_NONE, SYMBOL_NONE, SYMBOL_NONE,
+            SYMBOL_NONE, SYMBOL_NONE, SYMBOL_NONE,
+        ];
+    }
+
+    tictactoeCheckWin() {
+        const board = this.tictactoeBoard;
+        const width = tictactoeBoardWidth;
+
+        for (let y = 0; y < 3; y++) {
+            const c0 = board[y * width + 0];
+            const c1 = board[y * width + 1];
+            const c2 = board[y * width + 2];
+            if (c0 !== SYMBOL_NONE && c0 === c1 && c0 === c2) {
+                return c0;
+            }
+        }
+
+        for (let x = 0; x < 3; x++) {
+            const c0 = board[0 * width + x];
+            const c1 = board[1 * width + x];
+            const c2 = board[2 * width + x];
+            if (c0 !== SYMBOL_NONE && c0 === c1 && c0 === c2) {
+                return c0;
+            }
+        }
+
+        {
+            const c0 = board[0 * width + 0];
+            const c1 = board[1 * width + 1];
+            const c2 = board[2 * width + 2];
+            if (c0 !== SYMBOL_NONE && c0 === c1 && c0 === c2) {
+                return c0;
+            }
+        }
+
+        {
+            const c0 = board[0 * width + 2];
+            const c1 = board[1 * width + 1];
+            const c2 = board[2 * width + 0];
+            if (c0 !== SYMBOL_NONE && c0 === c1 && c0 === c2) {
+                return c0;
+            }
+        }
+
+        return SYMBOL_NONE;
+    }
+
+    newConnection(socket) {
+        if (this.gameIsOngoing) {
+            socket.emit("error-game-already-started");
+            socket.disconnect(true);
+            return;
+        }
+
+        if (this.users.length > this.maxSize) throw new Error("unreachable");
+        if (this.users.length === this.maxSize) {
+            socket.emit("error-room-full");
+            socket.disconnect(true);
+            return;
+        }
+
+        this.users.push({
+            "name": socket.id,
+            "ready": false,
+        });
+        socket.join(this.name);
+
+        io.in(this.name).emit("updated-room-users", this.users);
+
+        socket.on("disconnect", () => {
+            this.users.splice(this.users.indexOf(socket.id), 1);
+            io.in(this.name).emit("updated-room-users", this.users);
+
+            if (this.gameIsOngoing) {
+                this.gameIsOngoing = false;
+                io.in(this.name).emit("game-end-someone-disconnected");
+                io.in(this.name).disconnectSockets(true);
+            }
+        });
+
+        socket.on("change-ready", async (readiness) => {
+            if (this.gameIsOngoing) {
+                socket.emit("error-game-already-started-cant-change-readiness");
+                return;
+            }
+
+            const idx = this.users.findIndex((elem) => elem.name === socket.id);
+            if (idx >= 0) {
+                this.users[idx].ready = !!readiness;
+                io.in(this.name).emit("updated-room-users", this.users);
+            }
+
+            // condizioni per iniziare a giocare
+            if (this.users.length === this.maxSize && this.users.every((user) => user.ready)) {
+                this.gameIsOngoing = true;
+
+                const sockets = new Map();
+                for (const socket of await io.in(this.name).fetchSockets()) {
+                    sockets.set(socket.id, socket);
+                }
+                console.log(`sockets = ${sockets}`);
+                if (sockets.length > this.maxSize) throw new Error("unreachable");
+
+                const playersIds = Array.from(sockets.keys());
+                console.log(`playersIds = ${playersIds}`);
+                const startingPlayerIdx = Math.floor(Math.random() * 2);
+
+                this.tictactoeCurrentPlayer = playersIds[startingPlayerIdx];
+                this.tictactoeOtherPlayer   = playersIds[1 - startingPlayerIdx];
+                this.tictactoePlayerToSymbol = {};
+                this.tictactoePlayerToSymbol[this.tictactoeCurrentPlayer] = SYMBOL_X;
+                this.tictactoePlayerToSymbol[this.tictactoeOtherPlayer] = SYMBOL_O;
+
+                const info = { "startingPlayerName": this.tictactoeCurrentPlayer };
+                Object.assign(info, this.tictactoePlayerToSymbol);
+
+                io.in(this.name).emit("game-start-tictactoe", info);
+
+                for (let i = 0; i < tictactoeBoardWidth*tictactoeBoardWidth; i++) this.tictactoeBoard[i] = SYMBOL_NONE;
+            }
+        });
+
+        socket.on("tictactoe-put", (coordinates) => {
+            if (!this.gameIsOngoing) {
+                socket.emit("error-game-has-not-started-yet");
+                socket.disconnect(true);
+                return;
+            }
+            if (this.tictactoeCurrentPlayer !== socket.id) {
+                socket.emit("error-tictactoe-not-your-turn");
+                return;
+            }
+
+            const y = coordinates["y"];
+            const x = coordinates["x"];
+            if (!Number.isInteger(y) || !Number.isInteger(x) ||
+                y < 0 || y > 2 ||
+                x < 0 || x > 2) {
+                socket.emit("error-tictactoe-invalid-data");
+                return;
+            }
+
+            if (this.tictactoeBoard[y * tictactoeBoardWidth + x] !== SYMBOL_NONE) {
+                socket.emit("error-tictactoe-cell-occupied");
+                return;
+            }
+
+            const symbol = this.tictactoePlayerToSymbol[this.tictactoeCurrentPlayer];
+
+            this.tictactoeBoard[y * tictactoeBoardWidth + x] = symbol;
+            io.in(this.name).emit("updated-tictactoe-board", this.tictactoeBoard);
+
+            const winnerSymbol = this.tictactoeCheckWin();
+            if (winnerSymbol !== SYMBOL_NONE) {
+                // qualcuno ha vinto
+
+                this.gameIsOngoing = false;
+                io.in(this.name).emit("game-end", symbol === winnerSymbol ? this.tictactoeCurrentPlayer : this.tictactoeOtherPlayer);
+                io.in(this.name).disconnectSockets(true);
+                return;
+            } else if (this.tictactoeBoard.every((cell) => cell !== SYMBOL_NONE)) {
+                // pareggio
+
+                this.gameIsOngoing = false;
+                io.in(this.name).emit("game-end", null);
+                io.in(this.name).disconnectSockets(true);
+                return;
+            } else {
+                // si continua a giocare
+
+                [this.tictactoeCurrentPlayer, this.tictactoeOtherPlayer] = [this.tictactoeOtherPlayer, this.tictactoeCurrentPlayer];
+            }
+        });
+    }
+}
+
+const rooms = [
+    new Room("room0"),
+    new Room("room1"),
+    new Room("room2"),
+    new Room("room3"),
 ];
-
-const tictactoeCheckWin = () => {
-    for (let y = 0; y < 3; y++) {
-        const c0 = board[y * boardWidth + 0];
-        const c1 = board[y * boardWidth + 1];
-        const c2 = board[y * boardWidth + 2];
-        if (c0 !== SYMBOL_NONE && c0 === c1 && c0 === c2) {
-            return c0;
-        }
-    }
-
-    for (let x = 0; x < 3; x++) {
-        const c0 = board[0 * boardWidth + x];
-        const c1 = board[1 * boardWidth + x];
-        const c2 = board[2 * boardWidth + x];
-        if (c0 !== SYMBOL_NONE && c0 === c1 && c0 === c2) {
-            return c0;
-        }
-    }
-
-    {
-        const c0 = board[0 * boardWidth + 0];
-        const c1 = board[1 * boardWidth + 1];
-        const c2 = board[2 * boardWidth + 2];
-        if (c0 !== SYMBOL_NONE && c0 === c1 && c0 === c2) {
-            return c0;
-        }
-    }
-
-    {
-        const c0 = board[0 * boardWidth + 2];
-        const c1 = board[1 * boardWidth + 1];
-        const c2 = board[2 * boardWidth + 0];
-        if (c0 !== SYMBOL_NONE && c0 === c1 && c0 === c2) {
-            return c0;
-        }
-    }
-
-    return SYMBOL_NONE;
-};
 
 const io = new Server();
 io.attach(server);
 io.on("connection", (socket) => {
     console.log(`[INFO] (socket.io) client connesso id=${socket.id}`);
 
-    if (gameIsOngoing) {
-        socket.emit("error-game-already-started");
+    const roomName = socket.handshake.query["room"];
+    if (roomName === undefined) {
+        socket.emit("error-room-name-not-provided");
         socket.disconnect(true);
         return;
     }
 
-    if (roomUsers.length > roomMaxSize) throw new Error("unreachable");
-    if (roomUsers.length === roomMaxSize) {
-        socket.emit("error-room-full");
+    const room = rooms.find((room) => room.name === roomName);
+    if (room === undefined) {
+        socket.emit("error-room-doesnt-exist");
         socket.disconnect(true);
         return;
     }
 
-    roomUsers.push({
-        "name": socket.id,
-        "ready": false,
-    });
-    io.emit("updated-room-users", roomUsers);
-
-    socket.on("disconnect", () => {
-        roomUsers.splice(roomUsers.indexOf(socket.id), 1);
-        io.emit("updated-room-users", roomUsers);
-
-        if (gameIsOngoing) {
-            gameIsOngoing = false;
-            io.emit("game-end-someone-disconnected");
-            io.disconnectSockets(true);
-        }
-    });
-
-    socket.on("change-ready", (readiness) => {
-        if (gameIsOngoing) {
-            socket.emit("error-game-already-started-cant-change-readiness");
-            return;
-        }
-
-        const idx = roomUsers.findIndex((elem) => elem.name === socket.id);
-        if (idx >= 0) {
-            roomUsers[idx].ready = !!readiness;
-            io.emit("updated-room-users", roomUsers);
-        }
-
-        // condizioni per iniziare a giocare
-        if (roomUsers.length === roomMaxSize && roomUsers.every((user) => user.ready)) {
-            gameIsOngoing = true;
-            if (io.sockets.sockets.length > roomMaxSize) throw new Error("unreachable");
-
-            const playersIds = Array.from(io.sockets.sockets.keys());
-            const startingPlayerIdx = Math.floor(Math.random() * 2);
-
-            tictactoeCurrentPlayer = playersIds[startingPlayerIdx];
-            tictactoeOtherPlayer   = playersIds[1 - startingPlayerIdx];
-            tictactoeSymbols = {};
-            tictactoeSymbols[tictactoeCurrentPlayer] = SYMBOL_X;
-            tictactoeSymbols[tictactoeOtherPlayer] = SYMBOL_O;
-
-            const info = { "startingPlayerName": tictactoeCurrentPlayer };
-            Object.assign(info, tictactoeSymbols);
-
-            io.emit("game-start-tictactoe", info);
-
-            for (let i = 0; i < boardWidth*boardWidth; i++) board[i] = SYMBOL_NONE;
-        }
-    });
-
-    socket.on("tictactoe-put", (coordinates) => {
-        if (!gameIsOngoing) {
-            socket.emit("error-game-has-not-started-yet");
-            socket.disconnect(true);
-            return;
-        }
-        if (tictactoeCurrentPlayer !== socket.id) {
-            socket.emit("error-tictactoe-not-your-turn");
-            return;
-        }
-
-        const y = coordinates["y"];
-        const x = coordinates["x"];
-        if (!Number.isInteger(y) || !Number.isInteger(x) ||
-            y < 0 || y > 2 ||
-            x < 0 || x > 2) {
-            socket.emit("error-tictactoe-invalid-data");
-            return;
-        }
-
-        if (board[y * boardWidth + x] !== SYMBOL_NONE) {
-            socket.emit("error-tictactoe-cell-occupied");
-            return;
-        }
-
-        const symbol = tictactoeSymbols[tictactoeCurrentPlayer];
-
-        board[y * boardWidth + x] = symbol;
-        io.emit("updated-tictactoe-board", board);
-
-        const winnerSymbol = tictactoeCheckWin();
-        if (winnerSymbol !== SYMBOL_NONE) {
-            gameIsOngoing = false;
-            io.emit("game-end", symbol === winnerSymbol ? tictactoeCurrentPlayer : tictactoeOtherPlayer);
-            io.disconnectSockets(true);
-            return;
-        } else if (board.every((cell) => cell !== SYMBOL_NONE)) {
-            gameIsOngoing = false;
-            io.emit("game-end", null);
-            io.disconnectSockets(true);
-            return;
-        } else {
-            [tictactoeCurrentPlayer, tictactoeOtherPlayer] = [tictactoeOtherPlayer, tictactoeCurrentPlayer];
-        }
-
-        console.log(`[INFO] (socket.io) ${socket.id} vuole piazzare il suo simbolo a (${y} ${x})`);
-    });
+    room.newConnection(socket);
 });
 
 console.log(`Listening to ${baseUrl}...`);
