@@ -1,19 +1,29 @@
+body {
+    padding: 30px;
+}
+
+h1 {
+    margin: 0;
+}
+
 table {
     padding: 0;
     margin: 0;
     border-collapse: collapse;
     border: none;
-    cursor: pointer;
     user-select: none;
 }
 
 td {
+
     padding: 0;
     border: solid black 2px;
     font-size: 2em;
     width: 2em;
     height: 2em;
     text-align: center;
+
+    font-family: serif;
 }
 
 td:hover {
@@ -32,4 +42,39 @@ td:first-child {
 }
 td:last-child {
     border-right: none;
+}
+
+input, button {
+    margin: 2px;
+    padding: 8px;
+
+    background-color: lightyellow;
+
+    border: solid brown 1px;
+    border-radius: 0;
+
+    font-family: monospace;
+}
+
+input[type="checkbox"] {
+    width:  24px;
+    height: 24px;
+    vertical-align: middle;
+}
+
+label span {
+    margin: 2px;
+    vertical-align: middle;
+}
+
+button:hover {
+    background-color: brown;
+    color: white;
+    cursor: pointer;
+}
+
+.to-the-right {
+    margin: 10px;
+    padding: 0px;
+    float: right;
 }

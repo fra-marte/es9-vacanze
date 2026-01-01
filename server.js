@@ -124,8 +124,8 @@ class Room {
         this.maxSize = 2;
         this.gameIsOngoing = false;
 
-        this.tictactoeCurrentPlayer  = "";
-        this.tictactoeOtherPlayer    = "";
+        this.tictactoeCurrentPlayerId  = "";
+        this.tictactoeOtherPlayerId    = "";
         this.tictactoePlayerToSymbol = {};
         this.tictactoeBoard = [
             SYMBOL_NONE, SYMBOL_NONE, SYMBOL_NONE,
@@ -192,6 +192,7 @@ class Room {
         }
 
         this.users.push({
+            "socketId": socket.id,
             "name": socket.id,
             "ready": false,
         });
@@ -200,7 +201,10 @@ class Room {
         io.in(this.name).emit("updated-room-users", this.users);
 
         socket.on("disconnect", () => {
-            this.users.splice(this.users.indexOf(socket.id), 1);
+            const idx = this.users.findIndex((elem) => elem.socketId === socket.id);
+            if (idx < 0) throw new Error("unreachable");
+            this.users.splice(idx, 1);
+
             io.in(this.name).emit("updated-room-users", this.users);
 
             if (this.gameIsOngoing) {
@@ -216,7 +220,7 @@ class Room {
                 return;
             }
 
-            const idx = this.users.findIndex((elem) => elem.name === socket.id);
+            const idx = this.users.findIndex((elem) => elem.socketId === socket.id);
             if (idx >= 0) {
                 this.users[idx].ready = !!readiness;
                 io.in(this.name).emit("updated-room-users", this.users);
@@ -230,20 +234,18 @@ class Room {
                 for (const socket of await io.in(this.name).fetchSockets()) {
                     sockets.set(socket.id, socket);
                 }
-                console.log(`sockets = ${sockets}`);
                 if (sockets.length > this.maxSize) throw new Error("unreachable");
 
                 const playersIds = Array.from(sockets.keys());
-                console.log(`playersIds = ${playersIds}`);
                 const startingPlayerIdx = Math.floor(Math.random() * 2);
 
-                this.tictactoeCurrentPlayer = playersIds[startingPlayerIdx];
-                this.tictactoeOtherPlayer   = playersIds[1 - startingPlayerIdx];
+                this.tictactoeCurrentPlayerId = playersIds[startingPlayerIdx];
+                this.tictactoeOtherPlayerId   = playersIds[1 - startingPlayerIdx];
                 this.tictactoePlayerToSymbol = {};
-                this.tictactoePlayerToSymbol[this.tictactoeCurrentPlayer] = SYMBOL_X;
-                this.tictactoePlayerToSymbol[this.tictactoeOtherPlayer] = SYMBOL_O;
+                this.tictactoePlayerToSymbol[this.tictactoeCurrentPlayerId] = SYMBOL_X;
+                this.tictactoePlayerToSymbol[this.tictactoeOtherPlayerId] = SYMBOL_O;
 
-                const info = { "startingPlayerName": this.tictactoeCurrentPlayer };
+                const info = { "startingPlayerId": this.tictactoeCurrentPlayerId };
                 Object.assign(info, this.tictactoePlayerToSymbol);
 
                 io.in(this.name).emit("game-start-tictactoe", info);
@@ -252,13 +254,18 @@ class Room {
             }
         });
 
+        socket.on("change-name", (newName) => {
+            this.users.find((elem) => elem.socketId === socket.id).name = newName;
+            io.in(this.name).emit("updated-room-users", this.users);
+        });
+
         socket.on("tictactoe-put", (coordinates) => {
             if (!this.gameIsOngoing) {
                 socket.emit("error-game-has-not-started-yet");
                 socket.disconnect(true);
                 return;
             }
-            if (this.tictactoeCurrentPlayer !== socket.id) {
+            if (this.tictactoeCurrentPlayerId !== socket.id) {
                 socket.emit("error-tictactoe-not-your-turn");
                 return;
             }
@@ -277,7 +284,7 @@ class Room {
                 return;
             }
 
-            const symbol = this.tictactoePlayerToSymbol[this.tictactoeCurrentPlayer];
+            const symbol = this.tictactoePlayerToSymbol[this.tictactoeCurrentPlayerId];
 
             this.tictactoeBoard[y * tictactoeBoardWidth + x] = symbol;
             io.in(this.name).emit("updated-tictactoe-board", this.tictactoeBoard);
@@ -287,7 +294,11 @@ class Room {
                 // qualcuno ha vinto
 
                 this.gameIsOngoing = false;
-                io.in(this.name).emit("game-end", symbol === winnerSymbol ? this.tictactoeCurrentPlayer : this.tictactoeOtherPlayer);
+
+                const winnerId = symbol === winnerSymbol ? this.tictactoeCurrentPlayerId : this.tictactoeOtherPlayerId;
+                const winnerName = this.users.find((elem) => elem.socketId === winnerId).name;
+
+                io.in(this.name).emit("game-end", winnerName);
                 io.in(this.name).disconnectSockets(true);
                 return;
             } else if (this.tictactoeBoard.every((cell) => cell !== SYMBOL_NONE)) {
@@ -300,7 +311,7 @@ class Room {
             } else {
                 // si continua a giocare
 
-                [this.tictactoeCurrentPlayer, this.tictactoeOtherPlayer] = [this.tictactoeOtherPlayer, this.tictactoeCurrentPlayer];
+                [this.tictactoeCurrentPlayerId, this.tictactoeOtherPlayerId] = [this.tictactoeOtherPlayerId, this.tictactoeCurrentPlayerId];
             }
         });
     }

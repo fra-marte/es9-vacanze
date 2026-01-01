@@ -8,9 +8,9 @@ function findElementByIdOrError(id) {
 
 function symbolToString(sym) {
     switch (sym) {
-        case SYMBOL_NONE: return "";
-        case SYMBOL_X:    return "X";
-        case SYMBOL_O:    return "O";
+    case SYMBOL_NONE: return "";
+    case SYMBOL_X:    return "X";
+    case SYMBOL_O:    return "O";
     }
     throw new Error("unreachable");
 }
@@ -18,6 +18,8 @@ function symbolToString(sym) {
 window.onload = () => {
     const usersList              = findElementByIdOrError("usersList");
     const readyCheckbox          = findElementByIdOrError("readyCheckbox");
+    const changeNameField        = findElementByIdOrError("changeNameField");
+    const changeNameButton       = findElementByIdOrError("changeNameButton");
     const roomFullDialog         = findElementByIdOrError("roomFullDialog");
     const retryConnectionButton  = findElementByIdOrError("retryConnectionButton");
     const goBackButton           = findElementByIdOrError("goBackButton");
@@ -31,7 +33,7 @@ window.onload = () => {
     let gameStarted = false;
 
     let itsMyTurn = undefined;
-    let currentPlayerName = undefined;
+    let currentPlayerId = undefined;
     let currentSymbol = SYMBOL_NONE;
     const boardWidth = 3;
     let board = [
@@ -80,12 +82,14 @@ window.onload = () => {
 
     const updateUsersList = () => {
         usersList.textContent = "";
-        for (const { name, ready } of roomUsers) {
+        for (const { socketId, name, ready } of roomUsers) {
             const item = document.createElement("li");
             item.textContent = name;
-            if (name === socket.id) {
+            if (socketId === socket.id) {
                 item.textContent += " (sei tu!)";
                 item.style.textDecoration = "underline gray";
+
+                changeNameField.placeholder = name;
             }
 
             if (!gameStarted) {
@@ -95,6 +99,7 @@ window.onload = () => {
 
             usersList.append(item);
         }
+
     }
 
     const updateTictactoeBoard = () => {
@@ -113,12 +118,16 @@ window.onload = () => {
 
     const updateTictactoeInterface = () => {
         tictactoeInterface.textContent = "È il turno di: ";
-        tictactoeInterface.textContent += currentPlayerName;
+        tictactoeInterface.textContent += roomUsers.find((elem) => elem.socketId === currentPlayerId).name; 
         if (itsMyTurn) {
             tictactoeInterface.textContent += " (sei tu!)";
             tictactoeInterface.style.textDecoration = "underline gray";
+
+            tictactoeBoard.style.cursor = "pointer";
         } else {
             tictactoeInterface.style.textDecoration = "";
+
+            tictactoeBoard.style.cursor =  "not-allowed";
         }
         tictactoeInterface.textContent += ` (simbolo: ${symbolToString(currentSymbol)})`;
     };
@@ -129,6 +138,7 @@ window.onload = () => {
     socket.on("connect", () => {
         updateConnectionStatus(CONNECTION_OK);
         console.log("Connesso tramite WebSocket");
+
         readyCheckbox.checked = false;
         if (readyCheckbox.disabled) {
             readyCheckbox.disabled = false;
@@ -137,6 +147,22 @@ window.onload = () => {
                 socket.emit("change-ready", ready);
             };
         }
+
+        changeNameField.disabled = false;
+        changeNameField.placeholder = socket.id;
+
+        changeNameField.onkeydown = (e) => {
+            if (e.code === "Enter") changeNameButton.click();
+        };
+
+        changeNameButton.disabled = false;
+        changeNameButton.onclick = () => {
+            const newName = changeNameField.value.trim();
+            if (newName.length > 0) {
+                socket.emit("change-name", newName);
+                changeNameField.value = "";
+            }
+        };
     });
 
     socket.on("error-room-name-not-provided", () => {
@@ -164,7 +190,9 @@ window.onload = () => {
     socket.on("disconnect", () => {
         if (connectionStatus === CONNECTION_INTERRUPTED_BY_SERVER) return;
         updateConnectionStatus(CONNECTION_SERVER_NOT_REACHABLE);
-        readyCheckbox.disabled = true;
+        readyCheckbox.disabled    = true;
+        changeNameField.disabled  = true;
+        changeNameButton.disabled = true;
     });
 
     socket.on("error-game-already-started", () => {
@@ -200,13 +228,15 @@ window.onload = () => {
     socket.on("game-start-tictactoe", (info) => {
         gameStarted = true;
 
-        readyCheckbox.disabled = true;
+        readyCheckbox.disabled    = true;
+        changeNameField.disabled  = true;
+        changeNameButton.disabled = true;
         gameStatus.textContent = "Gioco in corso!";
         updateUsersList();
 
-        currentPlayerName = info["startingPlayerName"];
-        currentSymbol = info[currentPlayerName];
-        itsMyTurn = currentPlayerName === socket.id;
+        currentPlayerId = info["startingPlayerId"];
+        currentSymbol = info[currentPlayerId];
+        itsMyTurn = currentPlayerId === socket.id;
 
         tictactoeBoard.hidden = undefined;
         updateTictactoeInterface();
@@ -236,7 +266,7 @@ window.onload = () => {
         board = newBoard;
         updateTictactoeBoard();
 
-        currentPlayerName = roomUsers.find((user) => user.name !== currentPlayerName).name;
+        currentPlayerId = roomUsers.find((user) => user.socketId !== currentPlayerId).socketId;
         currentSymbol = currentSymbol === SYMBOL_X ? SYMBOL_O : SYMBOL_X;
         itsMyTurn = !itsMyTurn;
 

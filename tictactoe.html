@@ -10,16 +10,16 @@
     <body>
         <dialog id="roomFullDialog">
             <h2>La stanza è piena!</h2>
-            <button id="retryConnectionButton" value="retry">Prova a rientrare</button>
-            <button id="goBackButton" value="go-back">Torna indietro</button>
+            <button type="button" id="retryConnectionButton" value="retry">Prova a rientrare</button>
+            <button type="button" id="goBackButton" value="go-back">Torna indietro</button>
         </dialog>
-        <p>Connessione: <span id="connectionStatusViewer"></span></p>
+        <p class="to-the-right">Connessione: <span id="connectionStatusViewer"></span></p>
         <h1>Tris</h1>
-        <p>Stato: <span id="gameStatus"></span></p>
+        <p class="to-the-right">Cosa succede: <span id="gameStatus"></span></p>
         <h2>Utenti</h2>
         <ul id="usersList"></ul>
-        <input type="checkbox" id="readyCheckbox" disabled />
-        <label for="readyCheckbox">Pronto!</label>
+        <label for="changeNameField">Datti un nuovo nome:</label> <input type="text" id="changeNameField" disabled /> <button type="button" id="changeNameButton" disabled>Cambia nome</button><br>
+        <label for="readyCheckbox"><input type="checkbox" id="readyCheckbox" disabled /><span>Pronto!</span></label>
         <table>
             <tbody id="tictactoeBoard" hidden>
                 <tr><td></td><td></td><td></td></tr>
